@@ -16009,6 +16009,50 @@ int test_tls13_seq_wrap_hard_stop(void)
     return EXPECT_RESULT();
 }
 
+/* RFC 9846 Section 5.1 requires a KeyUpdate to end its record. */
+int test_tls13_KeyUpdate_record_boundary(void)
+{
+    EXPECT_DECLS;
+#if defined(WOLFSSL_TLS13) && defined(HAVE_MANUAL_MEMIO_TESTS_DEPENDENCIES) && \
+    !defined(WOLFSSL_DISABLE_EARLY_SANITY_CHECKS)
+    static const byte updates[] = {
+        key_update, 0, 0, 1, update_not_requested,
+        key_update, 0, 0, 1, update_requested
+    };
+    struct test_memio_ctx test_ctx;
+    WOLFSSL_CTX *ctx_c = NULL, *ctx_s = NULL;
+    WOLFSSL *ssl_c = NULL, *ssl_s = NULL;
+    WOLFSSL_ALERT_HISTORY h;
+    byte record[64];
+    int recordSz = 0;
+    char buf;
+
+    XMEMSET(&test_ctx, 0, sizeof(test_ctx));
+    ExpectIntEQ(test_memio_setup(&test_ctx, &ctx_c, &ctx_s, &ssl_c, &ssl_s,
+        wolfTLSv1_3_client_method, wolfTLSv1_3_server_method), 0);
+    ExpectIntEQ(wolfSSL_no_ticket_TLSv13(ssl_s), 0);
+    ExpectIntEQ(test_memio_do_handshake(ssl_c, ssl_s, 10, NULL), 0);
+
+    ExpectIntGT(recordSz = BuildTls13Message(ssl_c, record, (int)sizeof(record),
+        updates, (int)sizeof(updates), handshake, 0, 0, 0), 0);
+    ExpectIntEQ(wolfSSL_inject(ssl_s, record, recordSz), WOLFSSL_SUCCESS);
+    ExpectIntEQ(wolfSSL_read(ssl_s, &buf, 1), WOLFSSL_FATAL_ERROR);
+    ExpectIntEQ(wolfSSL_get_error(ssl_s, WOLFSSL_FATAL_ERROR),
+        WC_NO_ERR_TRACE(OUT_OF_ORDER_E));
+
+    ExpectIntEQ(wolfSSL_read(ssl_c, &buf, 1), WOLFSSL_FATAL_ERROR);
+    ExpectIntEQ(wolfSSL_get_alert_history(ssl_c, &h), WOLFSSL_SUCCESS);
+    ExpectIntEQ(h.last_rx.level, alert_fatal);
+    ExpectIntEQ(h.last_rx.code, unexpected_message);
+
+    wolfSSL_free(ssl_c);
+    wolfSSL_free(ssl_s);
+    wolfSSL_CTX_free(ctx_c);
+    wolfSSL_CTX_free(ctx_s);
+#endif
+    return EXPECT_RESULT();
+}
+
 /* RFC 9846 Section 4.7.3: a sending implementation MUST NOT allow its number of
  * key updates to exceed 2^48-1. Establish a TLS 1.3 connection and exercise both
  * sides of the boundary: one update seeded just below the ceiling must succeed

@@ -14839,6 +14839,7 @@ static int MsgCheckBoundary(const WOLFSSL* ssl, byte type,
                 case hello_verify_request:
                 case hello_retry_request:
                 case finished:
+                case key_update:
                 case end_of_early_data:
                     if (!isLastMsg(ssl, msgSz)) {
                         WOLFSSL_MSG("Message type is not last in record");
@@ -14854,7 +14855,6 @@ static int MsgCheckBoundary(const WOLFSSL* ssl, byte type,
                 case certificate_verify:
                 case client_key_exchange:
                 case certificate_status:
-                case key_update:
                 case change_cipher_hs:
                 case request_connection_id:
                 case new_connection_id:
@@ -15006,7 +15006,7 @@ int EarlySanityCheckMsgReceived(WOLFSSL* ssl, byte type, word32 msgSz)
 
     if (ret != 0
 #ifdef WOLFSSL_DTLS
-            && ssl->options.dtls && ssl->options.dtlsStateful
+            && (!ssl->options.dtls || ssl->options.dtlsStateful)
 #endif
 #ifdef WOLFSSL_DTLS13
             /* The caller discards the record */
